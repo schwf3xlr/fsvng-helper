@@ -8,6 +8,9 @@ export interface Profile {
   surname: string
   rank: string
   unit: string
+  /** Статический ID в игре: «748-161». Из него получается номер жетона */
+  staticId: string
+  /** Номер жетона из версий до 0.6: действует, пока не указан статик */
   badge: string
   callsign: string
   gender: Gender
@@ -36,6 +39,8 @@ export interface Checklist {
   steps: string[]
   /** false — просто список шагов, без галочек */
   checkable?: boolean
+  /** С какого звания алгоритм виден: «Майор полиции». Не указано — всем */
+  minRank?: string
 }
 
 export const isCheckable = (c: Checklist) => c.checkable !== false
@@ -137,6 +142,8 @@ export interface Settings {
   testMode: boolean
   /** Мастер первого запуска пройден */
   onboarded: boolean
+  /** Какое окно «Что нового» уже закрыто (см. NEWS_REV) */
+  seenNews: number
   /** Избранные памятки: "uk:44", "koap:8.7", "pk:10" */
   favorites: string[]
   /** Закладки в тексте законов: "uk:44" */
@@ -176,24 +183,30 @@ export const TOAST_PRESETS: { x: number; y: number; label: string }[] = [
 export const SCALE_MIN = 60
 export const SCALE_MAX = 160
 
-/** Крап — цвет беретов и знамён Росгвардии */
+/** Первый — цвет по умолчанию. Крап — цвет беретов и знамён Росгвардии */
 export const ACCENTS = [
+  { color: '#4C8DFF', label: 'Синий' },
   { color: '#B3243B', label: 'Крап' },
   { color: '#D63B3B', label: 'Алый' },
   { color: '#D4AF5A', label: 'Золото' },
   { color: '#7E9CB8', label: 'Сталь' }
 ]
 
-/** Цвет текста на кнопке с акцентным фоном: тёмный на светлом, белый на тёмном */
-export function onAccent(hex: string): string {
+/** Относительная яркость цвета по WCAG: 0 — чёрный, 1 — белый */
+export function luminance(hex: string): number {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex)
-  if (!m) return '#ffffff'
+  if (!m) return 0
   const n = parseInt(m[1], 16)
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
     const s = c / 255
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
   })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.35 ? '#16120f' : '#ffffff'
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Цвет текста на кнопке с акцентным фоном: тёмный на светлом, белый на тёмном */
+export function onAccent(hex: string): string {
+  return luminance(hex) > 0.35 ? '#111113' : '#ffffff'
 }
 
 export const RANKS = [
@@ -217,6 +230,21 @@ export const RANKS = [
   'Генерал полиции Российской Федерации'
 ]
 
+/** «Майор полиции», «майор», «Майор Росгвардии» → 11; незнакомое звание → -1 */
+export function rankIndex(rank: string): number {
+  const base = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/\s+(полиции|росгвардии|войск|внутренней службы|юстиции)(\s.*)?$/, '')
+      .trim()
+  const wanted = base(rank)
+  return RANKS.findIndex((r) => base(r) === wanted)
+}
+
+/** Звания, с которого сотрудник выдаёт и изымает лицензии на оружие */
+export const LICENSE_RANK = 'Майор полиции'
+
 export const UNITS = ['ОМОН', 'СОБР', 'УСБ', 'ЦПП', 'АВНГ', 'ВБП', 'Руководство']
 
 /** Переменные для строк отыгровок */
@@ -234,6 +262,30 @@ export const VARIABLES: { token: string; label: string }[] = [
 
 function pad(n: number): string {
   return String(n).padStart(2, '0')
+}
+
+/** Номер окна «Что нового». 1 — версия 0.6.0: законы, лицензии, статик */
+export const NEWS_REV = 1
+
+/** Окно «Что нового» ждёт того, кто обновился; новичкам всё показывает мастер первого запуска */
+export const newsPending = (s: Pick<Settings, 'onboarded' | 'seenNews'>): boolean => s.onboarded && s.seenNews < NEWS_REV
+
+/** Ввод статика: «748161», «#748-161» → «748-161» */
+export function formatStatic(text: string): string {
+  const digits = text.replace(/\D/g, '').slice(0, 6)
+  return digits.length > 3 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : digits
+}
+
+export const isFullStatic = (staticId: string) => /^\d{3}-\d{3}$/.test(staticId)
+
+/**
+ * Номер на жетоне — две последние цифры статика с окончанием по полу: «61-й», «61-я».
+ * Других окончаний в именительном падеже не бывает: первый, второй, третий, сороковой —
+ * все на «-й», первая, вторая, третья, сороковая — все на «-я».
+ */
+export function badgeNumber(p: Pick<Profile, 'staticId' | 'badge' | 'gender'>): string {
+  if (!isFullStatic(p.staticId)) return p.badge
+  return `${p.staticId.slice(-2)}-${p.gender === 'f' ? 'я' : 'й'}`
 }
 
 const CALC_LAW_NAMES: Record<string, string> = { uk: 'УК РФ', koap: 'КоАП РФ' }
@@ -267,7 +319,7 @@ export function renderLine(text: string, profile: Profile, calc: string[] = [], 
     фамилия: profile.surname,
     звание: profile.rank,
     подразделение: profile.unit,
-    жетон: profile.badge,
+    жетон: badgeNumber(profile),
     позывной: profile.callsign,
     время: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
     дата: `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()}`,
@@ -295,9 +347,12 @@ const line = (text: string): BindLine => ({ text, delayMs: null })
  *   3 — ввод текста вставкой из буфера по умолчанию (0.5.0);
  *   4 — алгоритм «Изъятие лицензии» в наборе по умолчанию (0.5.1);
  *   5 — «Задержание» и «Арест» объединены в «Задержание и Арест» (0.5.3);
- *   6 — убран шаг про адвоката в «Задержание и Арест», остальные алгоритмы — списком (0.5.4).
+ *   6 — убран шаг про адвоката в «Задержание и Арест», остальные алгоритмы — списком (0.5.4);
+ *   7 — новый вид: цвет по умолчанию синий вместо крапового;
+ *   8 — «Права задержанного», алгоритмы и избранное по законам на 27.12.2026,
+ *       алгоритм «Выдача лицензии», алгоритмы о лицензиях — с майора.
  */
-export const SETTINGS_REV = 6
+export const SETTINGS_REV = 8
 
 export const DEFAULT_BINDS: Bind[] = [
   {
@@ -308,30 +363,18 @@ export const DEFAULT_BINDS: Bind[] = [
     lines: [line('/do На груди закреплён жетон «Жетон МВД | «{позывной}» | «{подразделение}» | {жетон}».')]
   },
   {
-    id: 'flat',
-    name: 'Осмотреть квартиру на взлом',
-    hotkey: 'Alt+2',
-    enterAfterEach: true,
-    lines: [
-      line('/do {Осмотрел|Осмотрела} дверь.'),
-      line('/me {осмотрел|осмотрела} замок двери.'),
-      line('/do {Достал|Достала} спец. инструмент из нагрудного кармана.'),
-      line('/me {начал|начала} проверять замок спец. инструментом.'),
-      line('/try {обнаружил|обнаружила} повреждённый замок двери.'),
-      line('/do {Убрал|Убрала} спец. инструмент в нагрудный карман.')
-    ]
-  },
-  {
     id: 'rights',
     name: 'Права задержанного',
-    hotkey: 'Alt+3',
+    hotkey: 'Alt+2',
     enterAfterEach: true,
-    // ст. 8 ПК — одним сообщением
+    // ст. 8 и 9 ПК — одним сообщением. Адвоката задержанный вызывает сам (ч. 2 ст. 9),
+    // все права, кроме молчания, действуют в СИЗО, КПЗ и исправительном учреждении (ч. 1 ст. 9)
     lines: [
       line(
-        'Вы задержаны. Ваши права по ст. 8 ПК: не свидетельствовать против себя; требовать государственного адвоката, если он на рабочем месте; ' +
-          'требовать присутствия адвоката в СИЗО, КПЗ и исправительном учреждении; конфиденциальная беседа с адвокатом до 5 минут; ' +
-          'один телефонный звонок любому лицу до 2 минут. Будете пользоваться правом на государственного адвоката?'
+        'Вы задержаны. Ваши права по ст. 8 ПК: не свидетельствовать против себя — в любой момент. ' +
+          'В СИЗО, КПЗ и исправительном учреждении: самостоятельно вызвать адвоката и требовать его присутствия рядом; ' +
+          'конфиденциальная беседа с адвокатом до 5 минут; один телефонный звонок любому лицу до 2 минут. ' +
+          'Права предоставляются по очереди, по вашей просьбе.'
       )
     ]
   }
@@ -354,6 +397,12 @@ export const DEFAULT_BINDS_V1: Record<string, string> = {
   articles: 'Вы задерживаетесь по статьям: {статьи}.'
 }
 
+/** «Права задержанного» до версии настроек 8 — по нему узнаём нетронутую отыгровку */
+export const OLD_RIGHTS_TEXT =
+  'Вы задержаны. Ваши права по ст. 8 ПК: не свидетельствовать против себя; требовать государственного адвоката, если он на рабочем месте; ' +
+  'требовать присутствия адвоката в СИЗО, КПЗ и исправительном учреждении; конфиденциальная беседа с адвокатом до 5 минут; ' +
+  'один телефонный звонок любому лицу до 2 минут. Будете пользоваться правом на государственного адвоката?'
+
 export const DEFAULT_CHECKLISTS: Checklist[] = [
   {
     id: 'detention',
@@ -369,31 +418,32 @@ export const DEFAULT_CHECKLISTS: Checklist[] = [
       'Сообщить об аресте, назвать статьи и кратко их описать',
       'Личный обыск, изъять нелегальное в зиплок',
       'Заполнить личное дело: статьи или части статей с указанием кодекса',
-      'Сохранить видеозапись 72 часа (ст. 10.4 ПК)'
+      'Сохранить видеозапись 72 часа (ч. 4 ст. 15 ПК)'
     ]
   },
   {
     id: 'official',
     title: 'Задержание госслужащего',
-    source: 'ст. 10.3, 12 ПК',
+    source: 'ч. 3 ст. 10, ст. 12 ПК',
     checkable: false,
     steps: [
-      'Статья есть в перечне ч. 2 ст. 12 ПК — иначе только рапорт прокурору',
+      'Статья есть в перечне ч. 2 ст. 12 ПК — иначе только рапорт прокурору или в СК',
+      'При исполнении — по решению прокурора. Без него — если открыл огонь без причины, незаконно применил спецсредства или это ст. 37, 55, 78 УК (ч. 3 ст. 12)',
       'Вызвать СК, прокуратуру и руководство задержанного — ответ ждать 5 минут',
-      'Прибытия ждать до 10 минут',
+      'Прибытия ждать до 10 минут, прибывшим передать материалы дела',
       'Никто не прибыл — продолжить и передать дело в СК'
     ]
   },
   {
     id: 'vehicle',
     title: 'Остановка транспорта',
-    source: 'ст. 57 ПК',
+    source: 'ст. 57, ч. 4 ст. 25 ПК',
     checkable: false,
     steps: [
       'Включить проблесковые маячки и следовать за ТС',
       'Потребовать остановиться через рупор',
       'После трёх проигнорированных требований — разрешённые законом силы и средства',
-      'Огонь на поражение — только если иначе не остановить (ст. 57.2 ПК)'
+      'Оружие и ЭШУ — чтобы повредить машину, если после трёх требований водитель едет дальше (ч. 4 ст. 25 ПК)'
     ]
   },
   {
@@ -402,11 +452,23 @@ export const DEFAULT_CHECKLISTS: Checklist[] = [
     source: 'ст. 25 ПК',
     checkable: false,
     steps: [
-      'Невооружённый — только после двух предупреждений о применении оружия',
+      'Невооружённый — только если остальные средства не помогли: предупредить и дать время выполнить требование',
       'Вооружённый — предупредить и сделать выстрел в воздух',
-      'Явная угроза жизни — можно без предупреждения',
+      'Явная угроза жизни или здоровью — можно без предупреждения',
       'Тайзер — после одного предупреждения',
       'После выстрела вызвать скорую или оказать помощь самому'
+    ]
+  },
+  {
+    id: 'license-issue',
+    title: 'Выдача лицензии',
+    source: 'ст. 8–10, 13 34-ФЗ',
+    checkable: false,
+    minRank: LICENSE_RANK,
+    steps: [
+      'Проверить паспорт, медкарту и военный билет. Сотруднику силовой структуры вместо них — удостоверение и справка от нарколога (ст. 13)',
+      'Провести краткий экзамен с вопросами об обращении с оружием',
+      'Если верно ответил на вопросы — выдать лицензию'
     ]
   },
   {
@@ -414,6 +476,7 @@ export const DEFAULT_CHECKLISTS: Checklist[] = [
     title: 'Изъятие лицензии',
     source: 'п. 3 ч. 1 ст. 11 34-ФЗ',
     checkable: false,
+    minRank: LICENSE_RANK,
     steps: [
       'Принимаете вызов, выезжаете, представляетесь',
       'Выясняете, в чём выразилось нарушение',
@@ -445,21 +508,20 @@ export const DEFAULT_CHECKLISTS_V1: Record<'detention' | 'arrest', string[]> = {
   ]
 }
 
+const refs = (law: string, numbers: string[]) => numbers.map((n) => `${law}:${n}`)
+
 /** Статьи, которые сразу лежат в «Избранном» */
 export const DEFAULT_FAVORITES = [
-  'koap:7.2',
-  'koap:8.1',
-  'koap:8.7',
-  'koap:8.12',
-  'koap:8.13',
-  'uk:44',
-  'uk:46',
-  'uk:63',
-  'uk:90',
-  'uk:91',
-  'uk:93',
-  'pk:7',
-  'pk:10',
+  ...refs('uk', ['37', '38', '39', '44', '46', '49', '62', '63', '64', '67', '79', '89', '91', '93']),
+  ...refs('koap', ['5.2', '7.3', '8.7', '8.11', '8.12', '8.13', '8.15']),
+  ...refs('pk', ['6', '7', '8', '10'])
+]
+
+/** Избранное по умолчанию до версии настроек 8 */
+export const DEFAULT_FAVORITES_V7 = [
+  ...refs('koap', ['7.2', '8.1', '8.7', '8.12', '8.13']),
+  ...refs('uk', ['44', '46', '63', '90', '91', '93']),
+  ...refs('pk', ['7', '10']),
   'fz34:7',
   'fz86:1'
 ]
@@ -471,6 +533,7 @@ export function defaultProfile(): Profile {
     surname: '',
     rank: 'Рядовой полиции',
     unit: 'АВНГ',
+    staticId: '',
     badge: '',
     callsign: '',
     gender: 'm'
@@ -505,6 +568,7 @@ export function defaultSettings(): Settings {
     game: { processNames: ['GTA5.exe', 'GTA5_Enhanced.exe'], classNames: ['grcWindow'] },
     testMode: false,
     onboarded: false,
+    seenNews: NEWS_REV,
     favorites: [...DEFAULT_FAVORITES],
     bookmarks: [],
     checklists: structuredClone(DEFAULT_CHECKLISTS),
@@ -517,4 +581,16 @@ export function defaultSettings(): Settings {
 
 export function activeProfile(s: Settings): Profile {
   return s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0] ?? defaultProfile()
+}
+
+/** Алгоритмы, доступные по званию активного профиля: о лицензиях — с майора */
+export function visibleChecklists(s: Settings): Checklist[] {
+  const rank = rankIndex(activeProfile(s).rank)
+  return s.checklists.filter((c) => !c.minRank || rank >= rankIndex(c.minRank))
+}
+
+/** Алгоритм, открытый в панели; если он скрыт по званию — первый из доступных */
+export function panelChecklist(s: Settings): Checklist | undefined {
+  const visible = visibleChecklists(s)
+  return visible.find((c) => c.id === s.overlay.checklistId) ?? visible[0]
 }

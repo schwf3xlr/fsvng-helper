@@ -1,6 +1,6 @@
 import { app, clipboard, ipcMain, Menu, Notification, shell, Tray } from 'electron'
 import { setPriority, constants as osConstants } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { IPC, type AppState, type GameStatus, type PanelMode, type Toast, type WindowMode } from '../shared/api'
 import type { LawId } from '../shared/laws'
 import {
@@ -8,6 +8,8 @@ import {
   HOTKEY_ACTIONS,
   toastAllowed,
   isCheckable,
+  newsPending,
+  panelChecklist,
   renderLine,
   usesArticles,
   type Bind,
@@ -273,7 +275,7 @@ function toggleInteract(): void {
 /** Шаг алгоритма в панели клавишей — без курсора и без выхода из игры */
 function stepChecklist(forward: boolean): void {
   if (!hotkeysAllowed()) return
-  const list = settings.checklists.find((c) => c.id === settings.overlay.checklistId) ?? settings.checklists[0]
+  const list = panelChecklist(settings)
   if (!list) return
   if (!isCheckable(list)) {
     toast({ id: 'step', kind: 'warn', title: list.title, text: 'Этот алгоритм без галочек — включите их в редакторе.', ttl: 3500 })
@@ -393,7 +395,7 @@ function patchSettings(patch: Partial<Settings>): void {
 function updateTray(): void {
   if (!tray) return
   const status = game.active ? 'GTA активна' : 'GTA не активна'
-  tray.setToolTip(`ФСВНГ Helper — ${status}${game.fullscreenSeen ? ' (полноэкранный режим!)' : ''}`)
+  tray.setToolTip(`ФСВНГ Helper${__TEST_BUILD__ ? ' (тест)' : ''} — ${status}${game.fullscreenSeen ? ' (полноэкранный режим!)' : ''}`)
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Открыть приложение', click: () => setMode('active') },
@@ -475,7 +477,8 @@ function registerIpc(): void {
 // Одна папка данных и в разработке, и в установленной версии: %APPDATA%\fsvng-helper.
 // В разработке можно взять другую (FSVNG_USER_DATA), чтобы не мешать установленной копии
 const devUserData = !app.isPackaged ? process.env.FSVNG_USER_DATA : undefined
-app.setPath('userData', devUserData ?? join(app.getPath('appData'), 'fsvng-helper'))
+const testUserData = app.isPackaged && __TEST_BUILD__ ? join(dirname(process.execPath), 'data') : undefined
+app.setPath('userData', devUserData ?? testUserData ?? join(app.getPath('appData'), 'fsvng-helper'))
 
 // Без прав администратора перезапускаемся с ними (см. elevation.ts)
 if (relaunchElevated()) {
@@ -525,7 +528,8 @@ if (relaunchElevated()) {
 
     const startHidden = process.argv.includes('--hidden')
     mainWin.win.once('ready-to-show', () => {
-      if (!startHidden) setMode('active')
+      // После обновления один раз показываем окно и при автозапуске: без статика номер жетона не посчитать
+      if (!startHidden || newsPending(settings)) setMode('active')
     })
 
     if (laws.isStale()) setTimeout(() => void laws.refresh(), 1500)

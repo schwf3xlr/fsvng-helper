@@ -71,6 +71,40 @@ function parseArticleHeading(s: string): { number: string; title: string } | nul
   }
 }
 
+/**
+ * Статью иногда набирают обычным текстом, без заголовка (ст. 81-1 УК, 8.16 КоАП), и она
+ * прилипает к предыдущей. Узнаём её по строке «Статья 81-1. Название» и делаем заголовком.
+ * До первого настоящего заголовка статьи такие строки — это оглавление темы.
+ */
+const PLAIN_HEADING_RE = /^Статья\s+\d+(?:[.\-–—]\d+)*\.\s+[А-ЯЁ]/
+
+function promotePlainHeadings(tokens: Token[]): Token[] {
+  const out: Token[] = []
+  let line: Token[] = []
+  let started = false
+  const endLine = () => {
+    const text = clean(line.map((t) => (t.t === 'text' ? t.s : '')).join('')).trim()
+    if (started && PLAIN_HEADING_RE.test(text)) out.push({ t: 'h', level: 4, s: text })
+    else out.push(...line)
+    line = []
+  }
+  for (const tok of tokens) {
+    // Перенос строки бывает и внутри текста
+    const parts: Token[] =
+      tok.t === 'text' ? tok.s.split('\n').flatMap((s, i): Token[] => (i ? [{ t: 'br' }, { t: 'text', s }] : [{ t: 'text', s }])) : [tok]
+    for (const part of parts) {
+      if (part.t === 'text') line.push(part)
+      else {
+        endLine()
+        if (part.t === 'h' && parseArticleHeading(part.s)) started = true
+        out.push(part)
+      }
+    }
+  }
+  endLine()
+  return out
+}
+
 function lastEdit(post: HTMLElement): string | undefined {
   return post.querySelector('.message-lastEdit time')?.getAttribute('datetime') ?? undefined
 }
@@ -78,6 +112,9 @@ function lastEdit(post: HTMLElement): string | undefined {
 function postDate(post: HTMLElement): string {
   return post.querySelector('.message-attribution time, time')?.getAttribute('datetime') ?? ''
 }
+
+/** Поднимать при любой правке разбора: копии на диске, разобранные иначе, скачаются заново */
+export const PARSER_REV = 2
 
 export function parseLawThread(html: string, id: LawId, url: string): LawDoc {
   const root = parse(html)
@@ -88,8 +125,9 @@ export function parseLawThread(html: string, id: LawId, url: string): LawDoc {
   const body = first.querySelector('.bbWrapper')
   if (!body) throw new Error('не найден текст первого поста')
 
-  const tokens: Token[] = []
-  walk(body, tokens)
+  const raw: Token[] = []
+  walk(body, raw)
+  const tokens = promotePlainHeadings(raw)
 
   const articles: LawArticle[] = []
   let section: string | undefined
@@ -155,6 +193,7 @@ export function parseLawThread(html: string, id: LawId, url: string): LawDoc {
     title,
     url,
     fetchedAt: new Date().toISOString(),
+    parser: PARSER_REV,
     editedAt: lastEdit(first),
     articles,
     changes

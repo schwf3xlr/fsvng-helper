@@ -1,6 +1,6 @@
 // Демо-режим: интерфейс открыт в обычном браузере, без Electron (npm run ui).
 // Законы берутся с dev-сервера (/dev-laws), если он их отдаёт.
-// Параметры адреса: ?onboarding — мастер первого запуска, ?panel=interactive|layout — режим панели,
+// Параметры адреса: ?onboarding — мастер первого запуска, ?news — окно «Что нового» после обновления, ?panel=interactive|layout — режим панели,
 // ?scale=60 — масштаб панели.
 import type { AppApi, AppState, PanelMode, Toast } from '../../../shared/api'
 import { LAW_SOURCES, type LawDoc, type LawId } from '../../../shared/laws'
@@ -17,7 +17,11 @@ export function createMockApi(): AppApi {
   const docs = new Map<LawId, LawDoc>()
   const settings = defaultSettings()
   settings.onboarded = !params.has('onboarding')
-  settings.profiles[0] = { ...settings.profiles[0], name: 'Иван', surname: 'Петров', rank: 'Старший прапорщик полиции', unit: 'СОБР', badge: '0417', callsign: 'Гром-7' }
+  settings.profiles[0] = { ...settings.profiles[0], name: 'Иван', surname: 'Петров', rank: 'Старший прапорщик полиции', unit: 'СОБР', staticId: '748-161', callsign: 'Гром-7' }
+  if (params.has('news')) {
+    settings.seenNews = 0
+    settings.profiles[0] = { ...settings.profiles[0], staticId: '', badge: '61-й' }
+  }
   // Пример из вопроса: ст. 89 — срок, ст. 91 — штраф вместо срока
   settings.calc = ['uk:89:', 'uk:91:', 'koap:8.7:']
   settings.calcAlt = ['uk:91:']

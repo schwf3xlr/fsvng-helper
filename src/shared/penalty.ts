@@ -102,8 +102,8 @@ export function parsePenalty(text: string): Penalty | null {
 
   const fineAt = raw.search(/штраф/i)
   if (fineAt >= 0) {
-    const end = raw.indexOf('рубл', fineAt)
-    const chunk = raw.slice(fineAt, end > 0 ? end : fineAt + 200)
+    // «от … (250.000) рублей до … (500.000) рублей» — рубли названы дважды
+    const chunk = /^.*?рубл\p{L}*(?:\s+до\s[^,;]*?рубл)?/su.exec(raw.slice(fineAt))?.[0] ?? raw.slice(fineAt, fineAt + 200)
     const sums = [...chunk.matchAll(/\((\d[\d.\s]*\d|\d)\)/g)].map((m) => parseMoney(m[1]))
     if (sums.length) p.fine = { min: Math.min(...sums), max: Math.max(...sums) }
   }
@@ -119,6 +119,8 @@ export function parsePenalty(text: string): Penalty | null {
   if (/конфискац/i.test(raw)) p.extras.push('конфискация')
   if (/предупреждени/i.test(raw)) p.extras.push('предупреждение')
 
+  // «влечёт за собой уголовную ответственность только…» (ст. 18 УК) — это не наказание
+  if (!p.fine && !p.arrestDays && !p.prisonYears && p.extras.length === 0) return null
   return p
 }
 
@@ -153,8 +155,10 @@ export function formatPenalty(p: Penalty): string {
   }
   if (p.arrestDays) parts.push(`арест ${formatRange(p.arrestDays, () => 'сут.')}`)
   if (p.prisonYears) parts.push(formatRange(p.prisonYears, yearsWord))
+  // «штрафа …, или лишение права» — выбор, а не добавка к штрафу
+  if (p.extras.includes('лишение прав') && /или\s+лишени\p{L}*\s+права/iu.test(p.raw)) parts.push('лишение прав')
   let text = parts.join(' или ')
-  const extras = p.extras.filter((e) => !(e === 'предупреждение' && parts.length))
+  const extras = p.extras.filter((e) => !parts.includes(e) && !(e === 'предупреждение' && parts.length))
   if (extras.length) text += (text ? '; ' : '') + extras.join(', ')
   if (!text) text = p.raw.replace(/^(наказыва\p{L}*|влеч[её]т)\s*/iu, '').replace(/\(СПРП.*$/, '')
   return text.charAt(0).toUpperCase() + text.slice(1)
@@ -173,13 +177,14 @@ export function splitParts(article: LawArticle): ArticlePart[] {
   // Примечание бывает и между частями (ст. 63 УК: после ч. 2 идут ч. 3 и 4) —
   // пропускаем его до следующей части, а не до конца статьи
   let inNote = false
-  for (const para of article.paragraphs) {
+  // Части иногда разделены одним переносом строки, а не пустой строкой
+  for (const para of article.paragraphs.flatMap((p) => p.split('\n'))) {
     const m = partRe.exec(para)
     if (m) {
       inNote = false
       if (current.paras.length || current.part) groups.push(current)
       current = { part: m[1], paras: [para.slice(m[0].length)] }
-    } else if (/^примечани/i.test(para)) {
+    } else if (/^(примечани|пояснени)/i.test(para)) {
       inNote = true
     } else if (!inNote) {
       current.paras.push(para)

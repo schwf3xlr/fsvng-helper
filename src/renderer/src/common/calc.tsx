@@ -30,7 +30,7 @@ export function MeasureSwitch({ pick }: { pick: CalcPick }) {
 }
 
 /** Кнопка «скопировать» с отметкой «скопировано» */
-export function CopyButton({ text, label, className = 'btn small' }: { text: string; label: string; className?: string }) {
+export function CopyButton({ text, label, className = 'btn btn-sm' }: { text: string; label: string; className?: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <button
@@ -43,7 +43,7 @@ export function CopyButton({ text, label, className = 'btn small' }: { text: str
         setTimeout(() => setCopied(false), 1500)
       }}
     >
-      <Icon name={copied ? 'check' : 'copy'} size={15} />
+      <Icon name={copied ? 'check' : 'copy'} size={14} />
       {copied ? 'Скопировано' : label}
     </button>
   )

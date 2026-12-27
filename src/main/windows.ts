@@ -82,7 +82,7 @@ export class MainWindow {
       minHeight: 600,
       frame: false,
       show: false,
-      backgroundColor: '#131113',
+      backgroundColor: '#09090b',
       title: 'ФСВНГ Helper',
       icon: appIcon(),
       webPreferences: { preload: preload(), contextIsolation: true, nodeIntegration: false, sandbox: false }

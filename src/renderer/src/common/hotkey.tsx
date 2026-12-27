@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { HOTKEY_ACTIONS, type Settings } from '../../../shared/settings'
 import { api } from './store'
+import { Kbd } from './ui'
 
 const NAMED_CODES = new Set([
   'Escape',
@@ -84,8 +85,22 @@ export function findOwner(settings: Settings, hotkey: string | null, except?: { 
   return null
 }
 
+/** Подсказка рядом с назначением клавиш */
+export function HotkeyHelp() {
+  return (
+    <div className="key-help">
+      <span>
+        <Kbd>Backspace</Kbd> или <Kbd>Delete</Kbd> — убрать
+      </span>
+      <span>
+        <Kbd>Esc</Kbd> — отменить
+      </span>
+    </div>
+  )
+}
+
 /**
- * Кнопка-клавиша: по клику ждёт нажатия. Esc — отмена, Backspace — убрать клавишу.
+ * Кнопка-клавиша: по клику ждёт нажатия. Esc — отмена, Backspace и Delete — убрать клавишу.
  * Пока ждёт, глобальные хоткеи приложения выключены.
  */
 export function HotkeyButton({
@@ -109,11 +124,12 @@ export function HotkeyButton({
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault()
       e.stopPropagation()
-      if (e.code === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      const plain = !e.ctrlKey && !e.altKey && !e.shiftKey
+      if (e.code === 'Escape' && plain) {
         setListening(false)
         return
       }
-      if (e.code === 'Backspace' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if ((e.code === 'Backspace' || e.code === 'Delete') && plain) {
         onChange(null)
         setListening(false)
         return
@@ -141,10 +157,10 @@ export function HotkeyButton({
       type="button"
       className={cls}
       aria-label={`${label}: ${listening ? 'нажмите клавишу' : value ?? 'не назначена'}`}
-      title={listening ? 'Esc — отмена, Backspace — убрать' : 'Нажмите, чтобы назначить'}
+      data-tip={listening ? 'Backspace или Delete — убрать, Esc — отменить' : 'Нажмите, чтобы назначить'}
       onClick={() => setListening((v) => !v)}
     >
-      {listening ? 'Нажмите…' : (value?.replace(/\+/g, ' + ') ?? 'нет')}
+      {listening ? 'Нажмите клавишу' : (value?.replace(/\+/g, ' + ') ?? 'Назначить')}
     </button>
   )
 }

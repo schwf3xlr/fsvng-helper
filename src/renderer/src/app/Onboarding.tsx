@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { activeProfile, type Profile } from '../../../shared/settings'
 import { api, useSettings, useStore } from '../common/store'
-import { Emblem, Kbd } from '../common/ui'
+import { Alert, Emblem, Kbd } from '../common/ui'
 import { ProfileFields } from './SettingsPage'
 
 const STEPS = ['Профиль', 'Игра', 'Клавиши']
@@ -27,25 +27,25 @@ export function Onboarding() {
 
   return (
     <div className="modal-backdrop">
-      <section className="modal" role="dialog" aria-label="Первая настройка">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <Emblem size={46} />
+      <section className="modal modal-onb" role="dialog" aria-label="Первая настройка">
+        <header className="onb-head">
+          <Emblem size={40} />
           <div>
-            <h2>ФСВНГ Helper</h2>
+            <h2 className="modal-title">Настроим хелпер</h2>
             <span className="hint">
-              Первая настройка · шаг {step + 1} из {STEPS.length}: {STEPS[step]}
+              Шаг {step + 1} из {STEPS.length}: {STEPS[step].toLowerCase()}
             </span>
           </div>
-        </div>
-        <div className="steps-dots" aria-hidden="true">
+        </header>
+        <div className="onb-steps" aria-hidden="true">
           {STEPS.map((s, i) => (
-            <span key={s} className={i <= step ? 'on' : ''} />
+            <span key={s} className={i <= step ? 'is-on' : ''} />
           ))}
         </div>
 
         {step === 0 && (
           <>
-            <p style={{ margin: 0, color: 'var(--text-2)' }}>
+            <p className="modal-text">
               Эти данные подставляются в отыгровки: жетон, представление, удостоверение. Изменить можно в настройках.
             </p>
             <ProfileFields profile={profile} onChange={(patch) => setProfile((p) => ({ ...p, ...patch }))} />
@@ -53,39 +53,37 @@ export function Onboarding() {
         )}
 
         {step === 1 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, color: 'var(--text-2)' }}>
-            <p style={{ margin: 0 }}>
+          <>
+            <p className="modal-text">
               В GTA V откройте «Настройки → Графика → Режим экрана» и поставьте <b>«Оконный без рамки»</b>. Поверх
               полноэкранного режима никакие окна не видны — ни панель, ни уведомления.
             </p>
-            <div className="card" style={{ gap: 10 }}>
-              <div className="status-row" style={{ padding: 0, fontSize: 14 }}>
+            <div className="set-group">
+              <div className="set-row">
                 <span className={`dot${elevated ? ' ok' : ' warn'}`} />
-                {elevated ? 'Права администратора есть' : 'Нет прав администратора'}
+                <span className="set-label">{elevated ? 'Права администратора есть' : 'Нет прав администратора'}</span>
                 {!elevated && (
-                  <button type="button" onClick={() => api.restartAsAdmin()}>
-                    перезапустить с правами
+                  <button type="button" className="btn btn-sm" onClick={() => api.restartAsAdmin()}>
+                    Перезапустить с правами
                   </button>
                 )}
               </div>
-              <div className="status-row" style={{ padding: 0, fontSize: 14 }}>
+              <div className="set-row">
                 <span className={`dot${game.active ? ' ok' : ''}`} />
-                {game.active ? 'GTA найдена — всё готово' : 'Запустите GTA и переключитесь на неё — здесь загорится зелёная точка'}
-              </div>
-              {!game.active && game.foregroundExe && (
-                <span className="hint">Сейчас активно: {game.foregroundExe}. Если это игра — впишите имя в «Настройки → Игра».</span>
-              )}
-              {game.fullscreenSeen && (
-                <span className="hint" style={{ color: 'var(--warn-text)' }}>
-                  Игра сейчас в полноэкранном режиме — переключите на «Оконный без рамки».
+                <span className="set-label">
+                  {game.active ? 'GTA найдена — всё готово' : 'Запустите GTA и переключитесь на неё — точка станет зелёной'}
+                  {!game.active && game.foregroundExe && (
+                    <small>Сейчас активно: {game.foregroundExe}. Если это игра — впишите имя в «Настройки → Игра».</small>
+                  )}
                 </span>
-              )}
+              </div>
             </div>
-          </div>
+            {game.fullscreenSeen && <Alert>Игра сейчас в полноэкранном режиме — переключите на «Оконный без рамки».</Alert>}
+          </>
         )}
 
         {step === 2 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, color: 'var(--text-2)' }}>
+          <>
             <div className="key-table">
               {hk.panel && (
                 <>
@@ -118,14 +116,14 @@ export function Onboarding() {
                 </span>
               ))}
             </div>
-            <p className="hint" style={{ margin: 0 }}>
+            <p className="hint">
               Все клавиши меняются в «Настройках» и в редакторе отыгровок. Проверить отыгровки без игры можно в тестовом режиме
               — они напечатаются, например, в Блокнот.
             </p>
-          </div>
+          </>
         )}
 
-        <div style={{ display: 'flex', gap: 10 }}>
+        <footer className="modal-foot">
           {step > 0 && (
             <button type="button" className="btn" onClick={() => setStep((s) => s - 1)}>
               Назад
@@ -133,20 +131,20 @@ export function Onboarding() {
           )}
           <span className="grow" />
           {step === 0 && (
-            <button type="button" className="btn ghost" onClick={finish}>
+            <button type="button" className="btn btn-ghost" onClick={finish}>
               Пропустить
             </button>
           )}
           {step < STEPS.length - 1 ? (
-            <button type="button" className="btn primary" onClick={() => setStep((s) => s + 1)}>
+            <button type="button" className="btn btn-primary" onClick={() => setStep((s) => s + 1)}>
               Далее
             </button>
           ) : (
-            <button type="button" className="btn primary" onClick={finish}>
+            <button type="button" className="btn btn-primary" onClick={finish}>
               Готово
             </button>
           )}
-        </div>
+        </footer>
       </section>
     </div>
   )

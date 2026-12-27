@@ -15,21 +15,21 @@ export interface LawSource {
 export const LAW_SOURCES: LawSource[] = [
   {
     id: 'uk',
-    short: 'УК',
+    short: 'Уголовный',
     badge: 'УК',
     title: 'Уголовный кодекс',
     url: 'https://forum.rmrp.ru/threads/ugolovnyj-kodeks-rossijskoj-federacii.58209/'
   },
   {
     id: 'koap',
-    short: 'КоАП',
+    short: 'Правонарушения',
     badge: 'КоАП',
     title: 'Кодекс об административных правонарушениях',
     url: 'https://forum.rmrp.ru/threads/kodeks-ob-administrativnyx-pravonarushenijax-rossijskoj-federacii.58229/'
   },
   {
     id: 'pk',
-    short: 'ПК',
+    short: 'Процессуальный',
     badge: 'ПК',
     title: 'Процессуальный кодекс',
     url: 'https://forum.rmrp.ru/threads/processualnyj-kodeks-rossijskoj-federacii.58424/'
@@ -91,6 +91,8 @@ export interface LawDoc {
   url: string
   /** Когда скачано (ISO) */
   fetchedAt: string
+  /** Версия разбора, которой получен текст: после обновления программы старая копия скачивается заново */
+  parser?: number
   /** «Последнее редактирование» первого поста, если форум его показывает */
   editedAt?: string
   articles: LawArticle[]

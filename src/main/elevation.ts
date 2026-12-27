@@ -194,7 +194,8 @@ async function checkInstallDir(): Promise<{ ok: boolean; reason: string }> {
  * Возвращает null, если всё в порядке, иначе — почему Windows будет спрашивать права.
  */
 export async function syncTasks(autostart: boolean, log: (message: string) => void): Promise<string | null> {
-  if (!app.isPackaged) return null
+  // Тестовая сборка иначе удалила бы задачи установленной версии
+  if (!app.isPackaged || __TEST_BUILD__) return null
   if (!isElevated()) {
     // Без задачи — обычный автозапуск; права попросит сам перезапуск при старте
     app.setLoginItemSettings({ openAtLogin: autostart, args: ['--hidden'] })

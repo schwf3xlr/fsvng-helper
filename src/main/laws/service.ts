@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { LawMeta } from '../../shared/api'
 import { LAW_SOURCES, type LawDoc, type LawId } from '../../shared/laws'
-import { parseLawThread } from './parse'
+import { PARSER_REV, parseLawThread } from './parse'
 
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36'
@@ -63,11 +63,11 @@ export class LawsService {
     })
   }
 
-  /** Пора ли обновить: чего-то нет в кэше или копия старше 12 часов */
+  /** Пора ли обновить: чего-то нет в кэше, копия старше 12 часов или разобрана прошлой версией */
   isStale(): boolean {
     return LAW_SOURCES.some((src) => {
       const doc = this.docs.get(src.id)
-      return !doc || Date.now() - Date.parse(doc.fetchedAt) > REFRESH_AFTER_MS
+      return !doc || doc.parser !== PARSER_REV || Date.now() - Date.parse(doc.fetchedAt) > REFRESH_AFTER_MS
     })
   }
 

@@ -164,7 +164,7 @@ export function Select<T extends string>({
     <div ref={box} className={`select ${className}`} style={style}>
       <button
         type="button"
-        className={`select-button${open ? ' open' : ''}`}
+        className={`select-button${open ? ' is-open' : ''}`}
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -273,7 +273,7 @@ export function Combo({
   )
 }
 
-/** Ползунок с заливкой, значением и метками */
+/** Строка настроек с ползунком: подпись слева, шкала и значение справа */
 export function Slider({
   label,
   value,
@@ -295,42 +295,52 @@ export function Slider({
   onChange: (v: number) => void
   /** Подписи под шкалой; клик — выбрать значение */
   marks?: number[]
-  /** Значение по умолчанию — появляется кнопка «сбросить» */
+  /** Значение по умолчанию — появляется кнопка «вернуть» */
   resetTo?: number
   hint?: ReactNode
 }) {
   const pct = (v: number) => ((v - min) / (max - min)) * 100
+  const changed = resetTo !== undefined && value !== resetTo
   return (
-    <div className="slider">
-      <div className="slider-head">
-        <span className="grow">{label}</span>
-        {resetTo !== undefined && value !== resetTo && (
-          <button type="button" className="link-btn" onClick={() => onChange(resetTo)}>
-            сбросить
-          </button>
-        )}
-        <span className="slider-value">{format(value)}</span>
-      </div>
-      <input
-        type="range"
-        aria-label={label}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        style={{ '--fill': `${pct(value)}%` } as CSSProperties}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-      {marks && (
-        <div className="slider-marks" aria-hidden="true">
-          {marks.map((m) => (
-            <button key={m} type="button" tabIndex={-1} style={{ left: `${pct(m)}%` }} className={m === value ? 'on' : undefined} onClick={() => onChange(m)}>
-              {format(m)}
-            </button>
-          ))}
+    <div className="set-row">
+      <span className="set-label">
+        {label}
+        {hint && <small>{hint}</small>}
+      </span>
+      <div className={`slider${marks ? ' has-marks' : ''}`}>
+        <button
+          type="button"
+          className="icon-btn small"
+          style={{ visibility: changed ? 'visible' : 'hidden' }}
+          aria-label={`${label}: вернуть по умолчанию`}
+          data-tip={resetTo !== undefined ? `Вернуть ${format(resetTo)}` : undefined}
+          onClick={() => resetTo !== undefined && onChange(resetTo)}
+        >
+          <Icon name="undo" size={13} />
+        </button>
+        <div className="slider-track">
+          <input
+            type="range"
+            aria-label={label}
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            style={{ '--fill': `${pct(value)}%` } as CSSProperties}
+            onChange={(e) => onChange(Number(e.target.value))}
+          />
+          {marks && (
+            <div className="slider-marks" aria-hidden="true">
+              {marks.map((m) => (
+                <button key={m} type="button" tabIndex={-1} style={{ left: `${pct(m)}%` }} className={m === value ? 'is-on' : undefined} onClick={() => onChange(m)}>
+                  {format(m)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
-      {hint && <span className="hint">{hint}</span>}
+        <span className="slider-value mono">{format(value)}</span>
+      </div>
     </div>
   )
 }

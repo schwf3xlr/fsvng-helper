@@ -12,6 +12,19 @@ export const isDemo = !window.api
 
 export type MemoFilter = 'all' | 'fav' | LawId
 
+export type SettingsSection =
+  | 'profile'
+  | 'hotkeys'
+  | 'panel'
+  | 'toasts'
+  | 'chat'
+  | 'game'
+  | 'look'
+  | 'launch'
+  | 'laws'
+  | 'data'
+  | 'about'
+
 interface Store {
   app: AppState | null
   tab: TabId
@@ -20,12 +33,15 @@ interface Store {
   lawTarget: { law: LawId; number: string; seq: number } | null
   memoQuery: string
   memoFilter: MemoFilter
+  /** Какой раздел настроек открыт */
+  settingsSection: SettingsSection
 
   init(): Promise<void>
   setTab(tab: TabId): void
   loadLaw(id: LawId): Promise<void>
   openLaw(law: LawId, number: string): void
   openMemo(law: LawId, number: string): void
+  openSettings(section: SettingsSection): void
   setMemoQuery(q: string): void
   setMemoFilter(f: MemoFilter): void
   saveSettings(next: Settings): Promise<string[]>
@@ -44,6 +60,7 @@ export const useStore = create<Store>((set, get) => ({
   lawTarget: null,
   memoQuery: '',
   memoFilter: 'fav',
+  settingsSection: 'profile',
 
   async init() {
     const app = await api.getState()
@@ -86,6 +103,11 @@ export const useStore = create<Store>((set, get) => ({
   openMemo(law, number) {
     set({ memoFilter: law, memoQuery: number })
     get().setTab('memos')
+  },
+
+  openSettings(settingsSection) {
+    set({ settingsSection })
+    get().setTab('settings')
   },
 
   setMemoQuery: (memoQuery) => set({ memoQuery }),

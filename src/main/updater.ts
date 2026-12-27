@@ -11,7 +11,7 @@ const { autoUpdater, NsisUpdater } = electronUpdater
 const { ElectronAppAdapter } = adapterModule
 
 /** app-update.yml кладёт electron-builder, если в сборке настроен publish (GitHub Releases) */
-const updatesConfigured = () => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml'))
+const updatesConfigured = () => app.isPackaged && !__TEST_BUILD__ && existsSync(join(process.resourcesPath, 'app-update.yml'))
 
 function freeMb(path: string): number {
   try {

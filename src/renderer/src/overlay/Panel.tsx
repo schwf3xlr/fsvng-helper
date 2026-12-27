@@ -2,7 +2,7 @@
 // панелью») — мышь и клавиатура у панели, Esc возвращает в игру.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { lawSource, type LawId } from '../../../shared/laws'
-import { isCheckable, type PanelTab } from '../../../shared/settings'
+import { isCheckable, panelChecklist, visibleChecklists, type PanelTab } from '../../../shared/settings'
 import { ChecklistSteps, useChecklistToggle } from '../app/ChecklistsPage'
 import { CopyButton, MeasureSwitch } from '../common/calc'
 import { Select } from '../common/controls'
@@ -12,7 +12,7 @@ import { Emblem, Icon, Kbd, LawBadge, normalize, Stars, type IconName } from '..
 
 const TABS: { id: PanelTab; icon: IconName; label: string }[] = [
   { id: 'memos', icon: 'star', label: 'Избранное' },
-  { id: 'search', icon: 'search', label: 'Поиск статьи' },
+  { id: 'search', icon: 'search', label: 'Поиск' },
   { id: 'checklist', icon: 'checklist', label: 'Алгоритм' },
   { id: 'binds', icon: 'chat', label: 'Отыгровки' }
 ]
@@ -123,12 +123,12 @@ export function Panel() {
         onMouseLeave={() => interactive && !dragFrom.current && api.setPanelMouse(false)}
       >
         <header className="panel-head" onPointerDown={onHeadDown} onPointerMove={onHeadMove} onPointerUp={onHeadUp}>
-          <Emblem size={22} />
-          <span className="title">ФСВНГ</span>
+          <Emblem size={20} />
+          <span className="title">{article ? 'Текст статьи' : TABS.find((t) => t.id === o.tab)!.label}</span>
           <div className="panel-tabs" role="group" aria-label="Вкладки панели">
             {TABS.map((t) => (
-              <button key={t.id} type="button" aria-label={t.label} title={t.label} aria-pressed={o.tab === t.id} onClick={() => setTab(t.id)}>
-                <Icon name={t.icon} size={16} filled={t.icon === 'star' ? o.tab === t.id : undefined} />
+              <button key={t.id} type="button" className="icon-btn" aria-label={t.label} data-tip={t.label} aria-pressed={o.tab === t.id} onClick={() => setTab(t.id)}>
+                <Icon name={t.icon} size={15} />
               </button>
             ))}
           </div>
@@ -204,7 +204,7 @@ function MemoRow({ item, interactive, onOpen }: { item: MemoItem; interactive: b
   const single = item.parts.length === 1 ? item.parts[0] : null
 
   return (
-    <div className="p-memo" onClick={() => interactive && setOpen((v) => !v)} style={{ cursor: interactive ? 'pointer' : 'default' }}>
+    <div className="p-memo" onClick={() => interactive && setOpen((v) => !v)}>
       <div className="p-head">
         <LawBadge law={item.law} />
         <span className="p-num">ст. {item.number}</span>
@@ -215,13 +215,13 @@ function MemoRow({ item, interactive, onOpen }: { item: MemoItem; interactive: b
       {single && <span className="p-pen">{single.summary}</span>}
       {!single && !open && item.parts.length > 1 && (
         <span className="p-pen">
-          {item.parts.map((p) => `ч.${p.part} ${p.summary.toLowerCase()}`).join(' · ')}
+          {item.parts.map((p) => `ч. ${p.part} — ${p.summary.toLowerCase()}`).join(', ')}
         </span>
       )}
       {!open && item.points.length > 0 && <span className="p-pen">{item.points[0]}</span>}
 
       {open && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} onClick={(e) => e.stopPropagation()}>
+        <div className="p-open" onClick={(e) => e.stopPropagation()}>
           {item.points.length > 0 && (
             <ul>
               {item.points.map((p) => (
@@ -238,11 +238,9 @@ function MemoRow({ item, interactive, onOpen }: { item: MemoItem; interactive: b
               </span>
             </label>
           ))}
-          <div className="p-actions">
-            <button type="button" className="link-btn" onClick={() => onOpen({ law: item.law, number: item.number })}>
-              Полный текст →
-            </button>
-          </div>
+          <button type="button" className="link-btn" onClick={() => onOpen({ law: item.law, number: item.number })}>
+            Полный текст
+          </button>
         </div>
       )}
     </div>
@@ -256,7 +254,7 @@ function FavoritesTab({ interactive, onOpen }: { interactive: boolean; onOpen: (
   const memos = useMemos()
   const list = filterMemos(memos, '', 'fav', favorites)
   if (list.length === 0) {
-    return <div className="empty-state">Избранное пусто. Отметьте статьи звёздочкой в приложении или найдите через поиск.</div>
+    return <div className="empty-line">Избранное пусто. Отметьте статьи звёздочкой в приложении или найдите через поиск.</div>
   }
   return (
     <>
@@ -292,19 +290,19 @@ function SearchTab({ interactive, onOpen }: { interactive: boolean; onOpen: (r: 
   return (
     <>
       <label className="search">
-        <Icon name="search" size={16} />
+        <Icon name="search" size={15} />
         <input
           ref={input}
           type="search"
-          placeholder={interactive ? 'Номер или слово: «44», «маска»' : 'Сначала сделайте панель активной'}
+          placeholder={interactive ? 'Номер или слово: 44, маска' : 'Сначала сделайте панель активной'}
           aria-label="Поиск статьи"
           value={query}
           disabled={!interactive}
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
-      {!q && <span className="hint">Ищет по памяткам и по названиям статей всех семи законов.</span>}
-      {q && found.length === 0 && articles.length === 0 && <div className="empty-state">Ничего не нашлось</div>}
+      {!q && <span className="hint p-pad">Ищет по памяткам и по названиям статей всех семи законов.</span>}
+      {q && found.length === 0 && articles.length === 0 && <div className="empty-line">Ничего не нашлось</div>}
       {found.map((item) => (
         <MemoRow key={item.key} item={item} interactive={interactive} onOpen={onOpen} />
       ))}
@@ -325,22 +323,21 @@ function SearchTab({ interactive, onOpen }: { interactive: boolean; onOpen: (r: 
 function ChecklistTab({ interactive }: { interactive: boolean }) {
   const settings = useSettings()
   const patchSettings = useStore((s) => s.patchSettings)
-  const list = settings.checklists.find((c) => c.id === settings.overlay.checklistId) ?? settings.checklists[0]
-  if (!list) return <div className="empty-state">Алгоритмов нет — добавьте их в приложении.</div>
+  const list = panelChecklist(settings)
+  if (!list) return <div className="empty-line">Алгоритмов нет — добавьте их в приложении.</div>
   return (
     <>
       {interactive ? (
         <Select
           label="Алгоритм"
-          className="compact"
           value={list.id}
-          options={settings.checklists.map((c) => ({ value: c.id, label: c.title, hint: c.source }))}
+          options={visibleChecklists(settings).map((c) => ({ value: c.id, label: c.title, hint: c.source }))}
           onChange={(id) => patchSettings((s) => ({ ...s, overlay: { ...s.overlay, checklistId: id } }))}
         />
       ) : (
         <span className="panel-section">
           {list.title}
-          {list.source ? ` · ${list.source}` : ''}
+          {list.source && <small>{list.source}</small>}
         </span>
       )}
       {isCheckable(list) && <ChecklistProgress listId={list.id} />}
@@ -353,11 +350,11 @@ function ChecklistProgress({ listId }: { listId: string }) {
   const list = useSettings().checklists.find((c) => c.id === listId)!
   const { done, reset } = useChecklistToggle(list)
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <div className="progress grow">
+    <div className="p-progress">
+      <div className={`progress grow${done === list.steps.length ? ' is-done' : ''}`}>
         <div style={{ width: `${(done / Math.max(1, list.steps.length)) * 100}%` }} />
       </div>
-      <span className="hint">
+      <span className="hint mono">
         {done}/{list.steps.length}
       </span>
       {done > 0 && (
@@ -380,13 +377,13 @@ function BindsTab({ interactive }: { interactive: boolean }) {
           type="button"
           className="p-bind"
           onClick={() => interactive && api.runBind(b.id)}
-          title={interactive ? 'Запустить — панель вернёт фокус игре' : undefined}
+          data-tip={interactive ? 'Запустить — панель вернёт фокус игре' : undefined}
         >
-          <Kbd accent={running === b.id} className={b.hotkey ? '' : 'empty'}>
+          <Kbd accent={running === b.id} className={b.hotkey ? '' : 'none'}>
             {b.hotkey ?? '—'}
           </Kbd>
           <span className="grow">{b.name}</span>
-          {interactive && <Icon name="play" size={13} />}
+          {interactive && <Icon name="play" size={11} />}
         </button>
       ))}
     </>
@@ -398,17 +395,18 @@ function ArticleView({ refTo, onBack, interactive }: { refTo: ArticleRef; onBack
   const a = doc?.articles.find((x) => x.number === refTo.number)
   return (
     <div className="p-article">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+      <div className="p-article-head">
         {interactive && (
-          <button type="button" className="link-btn" onClick={onBack}>
-            ← Назад
+          <button type="button" className="tool-btn" onClick={onBack}>
+            <Icon name="back" size={15} />
+            Назад
           </button>
         )}
         <LawBadge law={refTo.law} />
         <span className="hint">{lawSource(refTo.law).short}</span>
       </div>
       {!a ? (
-        <div className="empty-state">Статья не найдена — обновите законы в приложении.</div>
+        <div className="empty-line">Статья не найдена — обновите законы в приложении.</div>
       ) : (
         <>
           <h3>
@@ -436,10 +434,9 @@ function CalcBar({ interactive }: { interactive: boolean }) {
     r.prisonYears ? formatYears(r.prisonYears) : '',
     r.koapArrestDays ? `арест ${r.koapArrestDays} сут.` : '',
     fine ? `штраф ${formatFineRange(fine)}` : '',
-    r.stars ? '★'.repeat(r.stars) : ''
   ]
     .filter(Boolean)
-    .join(' · ')
+    .join(', ')
   const short = (pick: (typeof r.picks)[number]) =>
     `${pick.item.law === 'uk' ? 'УК' : 'КоАП'} ${partLabel(pick.item, pick.part).replace('ст. ', '')}${pick.measure === 'fine' && pick.item.law === 'uk' ? ' (штраф)' : ''}`
   const jail = r.prisonYears > 0 || r.koapArrestDays > 0
@@ -447,13 +444,15 @@ function CalcBar({ interactive }: { interactive: boolean }) {
   return (
     <div className={`p-calc${interactive ? ' open' : ''}`}>
       <div className="p-calc-head">
-        <Icon name="calc" size={16} />
+        <Icon name="calc" size={15} />
         <div className="grow">
           <b>{r.picks.map(short).join(' + ')}</b>
-          {summary && <span className="hint">{summary}</span>}
+          <span className="p-calc-sum">
+            {summary} <Stars count={r.stars} />
+          </span>
         </div>
         {interactive && (
-          <button type="button" className="icon-btn" aria-label="Очистить калькулятор" title="Очистить" onClick={clearCalc}>
+          <button type="button" className="icon-btn small" aria-label="Очистить калькулятор" data-tip="Очистить калькулятор" onClick={clearCalc}>
             <Icon name="close" size={14} />
           </button>
         )}
@@ -473,7 +472,7 @@ function CalcBar({ interactive }: { interactive: boolean }) {
             </div>
           )}
           <div className="p-calc-actions">
-            {jail && <CopyButton text={r.jailText} label="Статьи в личное дело" className="btn small primary" />}
+            {jail && <CopyButton text={r.jailText} label="Статьи в личное дело" className="btn btn-sm btn-primary" />}
             {(r.ukFine || r.koapFine) && <CopyButton text={r.fineText} label={jail ? 'За штраф' : 'Статьи в протокол'} />}
           </div>
         </>

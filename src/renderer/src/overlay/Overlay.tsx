@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Toast } from '../../../shared/api'
 import { defaultSettings, toastAnchor } from '../../../shared/settings'
+import { Tooltips } from '../common/popups'
 import { api, isDemo, useSettings, useStore } from '../common/store'
 import { Icon, Kbd } from '../common/ui'
 import { Panel } from './Panel'
@@ -30,6 +31,7 @@ export function Overlay() {
       {layout && <LayoutBackdrop />}
       {layout ? <SampleToasts /> : <Toasts />}
       {app.panel !== 'hidden' && <Panel />}
+      <Tooltips />
     </>
   )
 }
@@ -52,19 +54,7 @@ function ToastCard({ t }: { t: Toast & { leaving?: boolean } }) {
     <div className={`toast${t.leaving ? ' leaving' : ''}`} data-kind={t.kind}>
       <div className="toast-row">
         <span className="toast-icon" aria-hidden="true">
-          {t.kind === 'run' ? (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M8 5l11 7-11 7z" />
-            </svg>
-          ) : t.kind === 'ok' ? (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12l5 5 9-10" />
-            </svg>
-          ) : (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-              <path d="M12 7v6M12 17v.5" />
-            </svg>
-          )}
+          {t.kind === 'run' ? <Icon name="play" size={12} /> : <Icon name={t.kind === 'ok' ? 'check' : t.kind === 'info' ? 'info' : 'warning'} />}
         </span>
         <div className="toast-body">
           <span className="toast-title">{t.title}</span>
@@ -72,7 +62,7 @@ function ToastCard({ t }: { t: Toast & { leaving?: boolean } }) {
         </div>
         {t.hint && t.kind === 'run' && (
           <span className="toast-hint">
-            {t.hint.split(' ')[0]} <kbd className="kbd">{t.hint.split(' ').slice(1).join(' ')}</kbd>
+            {t.hint.split(' ')[0]} <Kbd>{t.hint.split(' ').slice(1).join(' ')}</Kbd>
           </span>
         )}
       </div>
@@ -213,14 +203,12 @@ function LayoutBackdrop() {
       <div className="layout-backdrop" aria-hidden="true" />
       <div className="layout-bar" role="toolbar" aria-label="Расстановка интерфейса">
         <span className="layout-title">Расстановка интерфейса</span>
-        <span className="hint">Перетащите уведомления и панель куда удобно</span>
-        <button type="button" className="btn small ghost" onClick={reset}>
+        <span className="hint">Перетащите уведомления и панель куда удобно. Esc — готово</span>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={reset}>
           Вернуть как было
         </button>
-        <button type="button" className="btn small primary" onClick={() => api.panelAction('hidden')}>
-          <Icon name="check" size={15} />
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => api.panelAction('hidden')}>
           Готово
-          <Kbd>Esc</Kbd>
         </button>
       </div>
     </>

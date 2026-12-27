@@ -71,7 +71,14 @@ export async function importPack(win: BrowserWindow, settings: Settings): Promis
     })
   const checklists: Checklist[] = (pack.checklists ?? [])
     .filter((c) => c && typeof c.title === 'string' && Array.isArray(c.steps))
-    .map((c) => ({ id: uid(), title: c.title, source: c.source, steps: c.steps.filter((s) => typeof s === 'string') }))
+    .map((c) => ({
+      id: uid(),
+      title: c.title,
+      source: c.source,
+      steps: c.steps.filter((s) => typeof s === 'string'),
+      checkable: c.checkable !== false,
+      minRank: typeof c.minRank === 'string' ? c.minRank : undefined
+    }))
 
   return {
     result: { binds: binds.length, checklists: checklists.length },

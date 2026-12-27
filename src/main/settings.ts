@@ -8,7 +8,12 @@ import {
   DEFAULT_BINDS_V1,
   DEFAULT_CHECKLISTS,
   DEFAULT_CHECKLISTS_V1,
+  DEFAULT_FAVORITES,
+  DEFAULT_FAVORITES_V7,
+  defaultProfile,
   defaultSettings,
+  LICENSE_RANK,
+  OLD_RIGHTS_TEXT,
   SCALE_MAX,
   SCALE_MIN,
   SETTINGS_REV,
@@ -91,6 +96,32 @@ const OLD_DETENTION_STEPS = [
   'Сохранить видеозапись 72 часа (ст. 10.4 ПК)'
 ]
 
+/** Шаги стандартных алгоритмов до версии настроек 8 — по ним узнаём нетронутые */
+const CHECKLIST_STEPS_V7: Record<string, string[]> = {
+  detention: OLD_DETENTION_STEPS.filter((s) => !s.includes('адвоката')),
+  official: [
+    'Статья есть в перечне ч. 2 ст. 12 ПК — иначе только рапорт прокурору',
+    'Вызвать СК, прокуратуру и руководство задержанного — ответ ждать 5 минут',
+    'Прибытия ждать до 10 минут',
+    'Никто не прибыл — продолжить и передать дело в СК'
+  ],
+  vehicle: [
+    'Включить проблесковые маячки и следовать за ТС',
+    'Потребовать остановиться через рупор',
+    'После трёх проигнорированных требований — разрешённые законом силы и средства',
+    'Огонь на поражение — только если иначе не остановить (ст. 57.2 ПК)'
+  ],
+  weapon: [
+    'Невооружённый — только после двух предупреждений о применении оружия',
+    'Вооружённый — предупредить и сделать выстрел в воздух',
+    'Явная угроза жизни — можно без предупреждения',
+    'Тайзер — после одного предупреждения',
+    'После выстрела вызвать скорую или оказать помощь самому'
+  ]
+}
+
+const sameSteps = (a: string[], b: string[] | undefined) => JSON.stringify(a) === JSON.stringify(b)
+
 /**
  * 0.5.4: у «Задержание и Арест» убран шаг про адвоката, остальные стандартные
  * алгоритмы (госслужащий, транспорт, оружие, лицензия) — «просто список» без галочек.
@@ -105,10 +136,8 @@ function dropAdvocateAndSimplifyLists(s: Settings): Settings {
       return structuredClone(DEFAULT_CHECKLISTS.find((d) => d.id === 'detention')!)
     }
     if (plain.has(c.id) && c.checkable !== false) {
-      const fresh = DEFAULT_CHECKLISTS.find((d) => d.id === c.id)
-      if (fresh && JSON.stringify(c.steps) === JSON.stringify(fresh.steps)) {
-        return { ...c, checkable: false }
-      }
+      const steps = CHECKLIST_STEPS_V7[c.id] ?? DEFAULT_CHECKLISTS.find((d) => d.id === c.id)?.steps
+      if (sameSteps(c.steps, steps)) return { ...c, checkable: false }
     }
     return c
   })
@@ -120,6 +149,37 @@ function dropAdvocateAndSimplifyLists(s: Settings): Settings {
     if (checks.detention.length === 0) delete checks.detention
   }
   return { ...s, checklists, checks }
+}
+
+/**
+ * Версия 8: законы на 27.12.2026. Нетронутые «Права задержанного», алгоритмы и избранное
+ * получают новый текст, добавляется «Выдача лицензии», алгоритмы о лицензиях видны с майора.
+ * Своё и изменённое остаётся как есть; «Осмотреть квартиру на взлом» у прежних
+ * пользователей не удаляем — в новый набор она просто не входит.
+ */
+function updateToCurrentLaws(s: Settings, raw: Partial<Settings>): void {
+  if (raw.binds) {
+    const rights = DEFAULT_BINDS.find((b) => b.id === 'rights')!
+    s.binds = s.binds.map((b) =>
+      b.lines.length === 1 && b.lines[0].text === OLD_RIGHTS_TEXT ? { ...b, lines: structuredClone(rights.lines) } : b
+    )
+  }
+  if (raw.favorites && [...raw.favorites].sort().join() === [...DEFAULT_FAVORITES_V7].sort().join()) {
+    s.favorites = [...DEFAULT_FAVORITES]
+  }
+  if (raw.checklists) {
+    const checklists = s.checklists.map((c) => {
+      const fresh = DEFAULT_CHECKLISTS.find((d) => d.id === c.id)
+      if (c.id === 'license') return { ...c, minRank: LICENSE_RANK }
+      return fresh && sameSteps(c.steps, CHECKLIST_STEPS_V7[c.id]) ? { ...c, source: fresh.source, steps: [...fresh.steps] } : c
+    })
+    if (!checklists.some((c) => c.id === 'license-issue')) {
+      const at = checklists.findIndex((c) => c.id === 'license')
+      const issue = structuredClone(DEFAULT_CHECKLISTS.find((c) => c.id === 'license-issue')!)
+      checklists.splice(at < 0 ? checklists.length : at, 0, issue)
+    }
+    s.checklists = checklists
+  }
 }
 
 /** Достраивает настройки из файла значениями по умолчанию (новые поля в новых версиях) */
@@ -157,6 +217,7 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   s.ui.scale = clamp(s.ui.scale, SCALE_MIN, SCALE_MAX, def.ui.scale)
   s.overlay.scale = clamp(s.overlay.scale, SCALE_MIN, SCALE_MAX, def.overlay.scale)
   if (!Array.isArray(s.profiles) || s.profiles.length === 0) s.profiles = def.profiles
+  s.profiles = s.profiles.map((p) => ({ ...defaultProfile(), ...p }))
   if (!s.profiles.some((p) => p.id === s.activeProfileId)) s.activeProfileId = s.profiles[0].id
   for (const key of ['binds', 'favorites', 'bookmarks', 'checklists', 'calc', 'calcAlt'] as const) {
     if (!Array.isArray(s[key])) (s as unknown as Record<string, unknown>)[key] = def[key]
@@ -181,6 +242,12 @@ export function normalizeSettings(raw: Partial<Settings>): Settings {
   }
   if (raw.checklists && rev < 5) Object.assign(s, mergeDetentionAndArrest(s))
   if (raw.checklists && rev < 6) Object.assign(s, dropAdvocateAndSimplifyLists(s))
+  // Краповый был цветом по умолчанию у прошлого вида. Кто выбрал другой — у того он и останется
+  if (raw.ui && rev < 7 && s.ui.accent.toLowerCase() === '#b3243b') s.ui.accent = def.ui.accent
+  if (rev < 8) {
+    updateToCurrentLaws(s, raw)
+    if (s.onboarded) s.seenNews = 0
+  }
   if (!['all', 'important', 'off'].includes(s.overlay.toasts)) s.overlay.toasts = 'all'
   delete (s as Partial<Settings> & { bindsRev?: number }).bindsRev
   s.rev = SETTINGS_REV
